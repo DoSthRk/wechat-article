@@ -1,0 +1,9 @@
+defaultTabs:
+  - title: Agent
+  - title: Git status
+    command: git status --short
+
+worktree:
+  sharedDirectories:
+    - .venv
+    - frontend/node_modules
