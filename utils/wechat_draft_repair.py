@@ -14,6 +14,7 @@ import uuid
 from utils.blog_task_lock import version_lock
 from utils.image_packages import ImagePackageError, require_approved_package
 from utils.image_placeholders import normalize_image_placeholders, unwrap_linked_image_placeholders
+from utils.wechat_receipts import _Body, _text, _image_key
 from utils.wechat_client import WeChatClient
 from utils.wechat_cover import approved_cover_geometry, full_width_cover_verified
 from utils.wechat_html import (find_image_placeholders, replace_image_placeholder,
@@ -31,21 +32,6 @@ class DraftImageRepairError(Exception):
     pass
 
 
-class _Body(HTMLParser):
-    def __init__(self, content):
-        super().__init__(convert_charrefs=True)
-        self.text, self.images = [], []
-        self.feed(content)
-
-    def handle_data(self, data):
-        self.text.append(data)
-
-    def handle_starttag(self, tag, attrs):
-        if tag == "img":
-            attrs = dict(attrs)
-            self.images.append(attrs.get("data-src") or attrs.get("src") or "")
-
-
 class _ImageTag(HTMLParser):
     def __init__(self, content):
         super().__init__(convert_charrefs=True)
@@ -55,16 +41,6 @@ class _ImageTag(HTMLParser):
     def handle_starttag(self, tag, attrs):
         if tag == 'img':
             self.attrs = dict(attrs)
-
-
-def _text(content):
-    return "".join("".join(_Body(content).text).split())
-
-
-def _image_key(url):
-    parsed = urlsplit(unescape(url))
-    # WeChat rewrites /0 to /640 and adds query parameters after draft updates.
-    return parsed.hostname, re.sub(r"/\d+$", "", parsed.path)
 
 
 def _first(draft):

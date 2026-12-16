@@ -1,0 +1,15 @@
+[Unit]
+Description=GeneMedi publisher private transport to public HTTPS gateway
+Wants=network-online.target
+After=network-online.target gm-publisher-api.service
+
+[Service]
+User=gm-publisher-link
+Group=gm-publisher-link
+ExecStart=/usr/bin/ssh -NT -o BatchMode=yes -o ExitOnForwardFailure=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=/var/lib/gm-publisher-link/.ssh/known_hosts -o ServerAliveInterval=30 -o ServerAliveCountMax=3 -i /var/lib/gm-publisher-link/.ssh/ingress -R 127.0.0.1:18012:127.0.0.1:8012 gm-publisher-ingress@47.102.223.198
+Restart=always
+RestartSec=5
+NoNewPrivileges=yes
+
+[Install]
+WantedBy=multi-user.target

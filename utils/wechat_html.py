@@ -153,8 +153,21 @@ def markdown_to_wechat_html(markdown_text: str) -> str:
         extensions=["tables", "fenced_code", "sane_lists", "nl2br"],
     )
 
+    return format_wechat_html(html)
+
+
+def format_wechat_html(html: str, *, title: str | None = None) -> str:
     # 2. 删除正文大标题(h1)：标题已单独作草稿 title 字段，正文里不再重复
-    html = re.sub(r"<h1\b[^>]*>.*?</h1>", "", html, flags=re.DOTALL | re.IGNORECASE)
+    if title is None:
+        html = re.sub(r"<h1\b[^>]*>.*?</h1>", "", html, flags=re.DOTALL | re.IGNORECASE)
+    else:
+        from utils.wechat_receipts import _text
+
+        def heading(match):
+            body = match.group(1)
+            return "" if _text(body) == "".join(title.split()) else f"<h2>{body}</h2>"
+
+        html = re.sub(r"<h1\b[^>]*>(.*?)</h1>", heading, html, flags=re.DOTALL | re.IGNORECASE)
 
     # 2b. 列表转手动符号段落（公众号编辑器会给 <ul>/<li> 插空 bullet）
     html = _delist(html)

@@ -1,0 +1,17 @@
+[Unit]
+Description=GeneMedi publisher HTTP API
+After=network.target
+
+[Service]
+User=gm-publisher
+Group=gm-publisher
+StateDirectory=gm-publisher
+WorkingDirectory=/var/lib/gm-publisher
+Environment=PUBLISHER_DATA_DIR=/var/lib/gm-publisher
+EnvironmentFile=/etc/gm-publisher.env
+ExecStart=/opt/gm-publisher/venv/bin/gunicorn --bind 127.0.0.1:8012 --workers 2 --timeout 120 publisher.api:create_app()
+Restart=on-failure
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

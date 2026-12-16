@@ -45,6 +45,12 @@ class TestDashboardApi(unittest.TestCase):
         dbmod._instance = self._orig_instance
         self._tmp.cleanup()
 
+    def test_archive_switch_pauses_both_input_routes(self):
+        with patch.dict(os.environ, {"LEGACY_PDF_INTAKE": "paused"}):
+            for route in ("/api/upload", "/api/editorial/upload"):
+                self.assertEqual(self.client.post(route).status_code, 409)
+            self.assertEqual(self.client.get("/api/health").status_code, 200)
+
     def test_health(self):
         r = self.client.get("/api/health")
         self.assertEqual(r.status_code, 200)

@@ -1,0 +1,16 @@
+[Unit]
+Description=Tumblr API egress for GeneMedi Publisher
+After=network-online.target
+
+[Service]
+User=gmapp
+Group=gmapp
+WorkingDirectory=/var/lib/gm-publisher/tumblr-egress
+ExecStart=/usr/local/bin/mihomo -d /var/lib/gm-publisher/tumblr-egress -f /var/lib/gm-publisher/tumblr-egress/config.json
+Restart=on-failure
+RestartSec=4
+NoNewPrivileges=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

@@ -240,6 +240,33 @@ class WeChatClient:
     def published_article(self, article_id: str) -> dict:
         return self._public_post('getarticle', {'article_id': article_id})
 
+    def _mass_post(self, endpoint: str, payload: dict) -> dict:
+        """群发请求不自动重试，避免结果不明时重复群发。"""
+        token = self.get_access_token()
+        status, body = self._http_post_json(f'{WECHAT_API_BASE}/cgi-bin/message/mass/{endpoint}?access_token={token}', payload)
+        data = self._parse_json(body)
+        if status != 200 or data.get('errcode', 0) != 0:
+            self._maybe_invalidate_token(data)
+            raise WeChatAPIError('微信群发接口未接受请求', errcode=data.get('errcode'), raw=data)
+        return data
+
+    def send_mass_all(self, media_id: str, *, client_msg_id: str | None = None, send_ignore_reprint: int = 0) -> dict:
+        payload = {
+            'filter': {'is_to_all': True},
+            'mpnews': {'media_id': media_id},
+            'msgtype': 'mpnews',
+            'send_ignore_reprint': send_ignore_reprint,
+        }
+        if client_msg_id:
+            payload['clientmsgid'] = client_msg_id
+        data = self._mass_post('sendall', payload)
+        if not data.get('msg_id'):
+            raise WeChatAPIError('微信未返回群发 msg_id，结果需要核对')
+        return {'msg_id': str(data['msg_id']), 'msg_data_id': str(data.get('msg_data_id') or '')}
+
+    def mass_status(self, msg_id: str) -> dict:
+        return self._mass_post('get', {'msg_id': str(msg_id)})
+
     def upload_image(self, local_path: str) -> str:
         """POST /cgi-bin/media/uploadimg。仅供公众号图文正文里 <img src> 用。
 

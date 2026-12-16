@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import time
 from types import SimpleNamespace
-from urllib.parse import urlsplit
+from utils import wechat_receipts
 
 from dotenv import load_dotenv
 
@@ -44,27 +44,17 @@ def run_prepare(db, store, task):
 
 
 def verify_wechat(expected, actual):
-    from utils.wechat_draft_repair import _Body, _image_key, _text
-    wanted, content = expected['content'], str(actual.get('content') or '')
-    if (_text(wanted) != _text(content) or actual.get('title') != expected['title'] or
-            actual.get('thumb_media_id') != expected['thumb_media_id'] or
-            [_image_key(x) for x in _Body(wanted).images] != [_image_key(x) for x in _Body(content).images]):
-        raise EditorialError('公众号回读的正文、图片、标题或封面与审核版本不一致')
+    try:
+        return wechat_receipts.verify_wechat(expected, actual)
+    except ValueError as exc:
+        raise EditorialError(str(exc)) from exc
 
 
 def wechat_public_url(value):
-    # 微信成功回执也会使用 http；只规范化官方文章地址，保留签名查询参数。
-    url = str(value or '')
     try:
-        parts = urlsplit(url)
-        if (not any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in url)
-                and parts.scheme in {'http', 'https'}
-                and parts.netloc.lower() == 'mp.weixin.qq.com'
-                and (parts.path == '/s' or parts.path.startswith('/s/'))):
-            return parts._replace(scheme='https').geturl()
-    except ValueError:
-        pass
-    raise EditorialError('微信已确认发布，但公开链接待核对；不会重复发文')
+        return wechat_receipts.wechat_public_url(value)
+    except ValueError as exc:
+        raise EditorialError(str(exc)) from exc
 
 
 def publish_wechat(db, store, task, client, job, bundle_id):

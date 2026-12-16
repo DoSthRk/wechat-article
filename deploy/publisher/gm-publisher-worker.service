@@ -1,0 +1,18 @@
+[Unit]
+Description=GeneMedi publisher delivery worker
+After=network.target
+
+[Service]
+User=gm-publisher
+Group=gm-publisher
+StateDirectory=gm-publisher
+WorkingDirectory=/var/lib/gm-publisher
+Environment=PUBLISHER_DATA_DIR=/var/lib/gm-publisher
+EnvironmentFile=/etc/gm-publisher.env
+ExecStart=/opt/gm-publisher/venv/bin/publisher-worker
+Restart=on-failure
+RestartSec=4
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target

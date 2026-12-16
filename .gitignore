@@ -5,6 +5,8 @@ __pycache__/
 .venv/
 venv/
 *.egg-info/
+/build/
+/dist/
 
 # 环境 & 密钥
 .env
@@ -42,3 +44,5 @@ Thumbs.db
 # 本地设计/浏览器草图
 .superpowers/
 frontend/node_modules/
+tmp/
+.agents/

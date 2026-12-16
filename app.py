@@ -72,6 +72,9 @@ def create_app(testing: bool = False) -> Flask:
 
     @app.before_request
     def _editorial_legacy_boundary():
+        if (request.method == 'POST' and request.path in {'/api/upload', '/api/editorial/upload'}
+                and os.getenv('LEGACY_PDF_INTAKE', 'enabled').lower() == 'paused'):
+            return jsonify(ok=False, error='PDF 新稿入口已归档，请将已审核成稿提交至多渠道发布器。'), 409
         if (app.config['EDITORIAL_WORKBENCH'] and request.path.startswith('/api/')
                 and not request.path.startswith('/api/editorial/') and request.method not in {'GET', 'HEAD', 'OPTIONS'}):
             return jsonify(ok=False, error='工作台已升级，请从新版编辑审核页面保存并发布。旧发布入口已停用。'), 409

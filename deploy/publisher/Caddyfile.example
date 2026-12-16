@@ -1,0 +1,4 @@
+# Set PUBLISHER_HOST to the provisioned domain in the proxy's environment.
+{$PUBLISHER_HOST} {
+    reverse_proxy 127.0.0.1:8012
+}

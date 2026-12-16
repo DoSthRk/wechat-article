@@ -44,7 +44,7 @@ flowchart TD
   subgraph OUT[投放平台]
     WX["公众号草稿箱<br/>AAV / 免疫客<br/>（人工最后把关发布）"]
     BLOG["genemedi blog {lang}<br/>（待 Phase 4 adapter）"]
-    LI["LinkedIn（待 Phase 4 / 调研）"]
+    LI["LinkedIn 公司主页 Newsletter<br/>GeneMedi articles & case study<br/>逐篇确认后发布"]
   end
 
   DASH["app.py Dashboard<br/>内容 × 投放矩阵 + 质量 + 预览"]

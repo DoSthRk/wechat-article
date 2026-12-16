@@ -251,11 +251,9 @@ class Publisher(Protocol):
 
 **验收**：blog adapter 接口就位，成品落盘；真实接口 TODO 标清。
 
-### 4.4 LinkedIn adapter（占位，待调研）
+### 4.4 Blog → LinkedIn 公司主页原生文章
 
-**文件**：新建 `utils/publishers/linkedin.py`（骨架）
-
-**验收**：占位 adapter 存在，不阻塞其它平台；调研结论记到本文件。
+发布格式和默认 Newsletter 见 [项目文档第 5 节](PROJECT.md#5-投放层3-平台)。原生文章自动发布接口待验证。验收时应能从公司主页 Posts → Articles 打开文章，并在目标 Newsletter 的期刊列表中找到同一篇。
 
 ---
 

@@ -1,196 +1,98 @@
-# wechat-article
+# GeneMedi 多渠道发布器
 
-批量驱动：每个 PDF → 一篇公众号文章 → 推到公众号草稿箱（不发布，人工最后把关）。
+把来自 agent、编辑或其他系统的已审核成稿投放到官网 Blog、微信公众号和公司 LinkedIn Newsletter。每个目标独立记录草稿、公开链接、平台处理中或待人工发刊状态。历史 PDF 工作流的入口、部署方式和数据说明见 [旧工作台手册](README.legacy.md)。
 
-## 当前生产配图流程
+## 接入
 
-生成正文与图片候选 → 在 GM-LAB 工作台打开“确认配图并继续” → 人工对照原 PDF、逐图与封面确认 → 写入公众号草稿并自动发布多语言 Blog。图片审核不会自动群发公众号。
+其他项目的 agent 可按[跨项目接入说明](docs/publisher-agent-quickstart.md)安装 skill、配置 API，并用同一份清单预览 Blog、公众号和 LinkedIn。
 
-首次确认会冻结同一份图片包；PDF、正文、图像或任务版本变化须重新确认。未经确认的候选、历史未绑定记录、强制重试和图片修复均不能绕过审核。已有文章的“继续发布”只同步图片与封面，不重新生成或覆盖人工修改的文字。
+使用 Python 3.11 及以上版本。在本仓库运行以下命令安装 CLI。已安装 CLI 的机器仅需设置服务地址和 token。
 
-审核须经 GM-LAB 登录；业务线直达页面仅可查看候选，不能批准。完整边界、迁移与回滚说明见 [生产图片管线契约](docs/image-pipeline-production-contract.md)。下方 Phase 0 为历史起步说明，不代表当前发布权限。
+~~~bash
+python -m pip install .
+export PUBLISHER_URL=https://publisher.lab.genemedi.cn
+# PUBLISHER_TOKEN 由服务负责人提供
+publisher channels --json
+~~~
 
-形状上是 [target-running](https://gitlab.com/genemedi/target-running) 的孪生项目，但内容生成是从 PDF 素材出发、输出端是公众号草稿。
+将以下内容保存为 publication.json，并在同目录准备 article.md。命令默认输出 JSON。
 
-> **想接手开发的看这两份文档**：
-> - 📖 [`docs/PROJECT.md`](docs/PROJECT.md) — 项目背景、架构、约定、gotchas（**先读这个**）
-> - ✅ [`docs/TODO.md`](docs/TODO.md) — Phase 1-4 待办，每项带文件位置 + 验收标准
+~~~json
+{
+  "content_id": "research/brief-1",
+  "revision": "1",
+  "variants": {"en": {"title": "Research brief", "body_file": "article.md"}},
+  "targets": [{"id":"site","channel":"blog","account":"genemedi","variant":"en","action":"draft"}]
+}
+~~~
 
-## 项目阶段
+~~~bash
+publisher preview publication.json
+publisher submit publication.json --idempotency-key research-brief-1-draft --wait 60
+publisher status PUB_ID
+~~~
 
-| Phase | 范围 | 状态 |
-|---|---|---|
-| 0 | 端到端骨架：1 PDF → 1 LLM → 1 markdown → 1 草稿；无图、无 QA、无 dashboard | ✅ |
-| 1 | 图片占位符 + 上传到公众号 mmbiz；图片接口做成可替换（OSS 备用） | ⏳ |
-| 2 | 调性自审（学术中立 / 软广扫描） + markdown 健康度安全网 | ⏳ |
-| 3 | 多模型并行 + reviewer + merger（从 target-running 移植） | ⏳ |
-| 4 | Dashboard 可视化 + 人工抽检闸 + 重生成（draft/update PATCH） | ⏳ |
+复用 content_id、revision 和成稿，把 action 改为 publish、使用新的请求 key，可以将已核验草稿公开。后续改稿增加 revision。相同请求重提返回原任务。另一套生成系统可以直接携带 Bearer token 调用 HTTP API。[OpenAPI 契约](publisher/openapi.json) · [Agent skill](skills/genemedi-publisher/SKILL.md)
 
-## 目录结构
+| 渠道 | 目标和结果 |
+| --- | --- |
+| Blog | `blog/genemedi`（GeneMedi 官网）与 `blog/tarmart`（TarMart 五语站 `www.tarmart.net`），按语言建草稿或公开，均走 Drupal JSON:API。回传 Drupal UUID；公开稿附核验后的官网 URL。TarMart 可选在 variant 中传入 `target_id`（如 `GM-T32060`）和 `slug`。 |
+| 公众号 | AAV、免疫客、TarMart、CGT纵深、GeneMedi 的账号标识分别为 `aav`、`immune`、`tarmart`、`cgt`、`genemedi`，支持 `draft`（草稿）、`publish`（`freepublish` 发表拿链接、不进主页）和 `mass`（群发进公众号主页并推送粉丝，认证订阅号每号每日 1 次，默认推荐）。指定 `cover_file` 或 `cover_asset_id`。提交后凭 `publish_id` 自动续查至完成。 |
+| LinkedIn | `linkedin/genemedi` 为公司 Newsletter 原生长文（`en` 语言、`publish` 动作、`assisted` 模式）。提供英文 Blog 的 `source_url` 或 `source_url_from`，`awaiting_action` 后运行 `publisher handoff PUB_ID --target TARGET --output issue.html`，发刊后登记实际链接、栏目及核对人。 |
+| LinkedIn 短帖 | 本地已有 `linkedin_post/genemedi` 适配器。使用前通过 `publisher channels --json` 确认服务已列出并配置该目标。它通过 LinkedIn Posts API 发布 Genemedi Biotech 公司主页外链卡片短帖（`publish` 动作、`api` 模式）。文案取 variant 的 `digest`（上限 3000 字），外链卡片使用 `title` 与 `source_url` 或 `source_url_from`。worker 校验公司主页身份，保存帖子 URN 并回读署名、正文、外链和发表状态，返回原帖链接。已发表短帖的修订目前在主页办理。 |
+| Facebook | `facebook/genemedi` 发布 Genemedi 主页链接帖，操作为 `publish`。文案取 variant 的 `digest`，原文地址用 `source_url` 或 `source_url_from`。预览后按授权提交。worker 校验主页身份，保存帖子 ID 并回读署名、正文、发表状态和原帖链接。已发表链接帖的修订目前在主页办理。 |
+| Tumblr | `tumblr/genemedi` 绑定博客 `melissazhang`。标题、摘要和原文链接组成一条原生链接帖。支持 `draft` 和 `publish`，同篇草稿转正时保留 Tumblr 帖子 ID。回读校验博客、正文和状态，发表后返回原帖链接。 |
+| 微博 | `weibo/genemedi` 使用中文 variant 的 `digest` 和中文 Blog 原文链接发布短帖（API 模式下可选附带封面图）。未配置 `WEIBO_CREDENTIALS_FILE` 时为 `assisted` 交稿模式；配置微博开放平台凭据（且绑定安全域名）后自动切为 `api` 模式，通过 `statuses/share` 直发并回读校验返回原帖链接（文案不可含 `#话题#`）。 |
+| 小红书 | `xiaohongshu/genemedi` 生成图文笔记交稿，封面排在首位，其余图片按正文顺序导出。预览可先于账号绑定；提交需配置已核实的小红书号。编辑使用[创作服务平台](https://creator.xiaohongshu.com/)核对并发表，登记原生笔记链接、小红书号和核对人。 |
+| 知乎 | `zhihu/genemedi` 使用中文 variant 的标题、全文、配图和中文 Blog 原文链接生成文章交稿，可在知乎编辑器中排版并确认发表。 |
+| Qiita | `qiita/genemedi` 通过 Qiita API v2 发布日文/技术长文（`draft` 对应限定公开、`publish` 对应公开，支持同篇草稿转正与改稿 `PATCH`）。可选在 variant 中指定 1–5 个 `tags` 和 `source_url` / `source_url_from`，正文图片自动上传至 OSS，写入后回读校验并返回公开链接。 |
+| Pinterest | `pinterest/genemedi` 对应 Genemedi（@xiaoyanzhang490）。目标指定 `board` 和 `source_url` 或 `source_url_from`，成稿提供 `title`、`digest` 和封面。按服务实际声明的模式使用：人工交稿可用 `handoff` 导出图片和文案；API Trial 使用 `trial`，只对创建者可见，状态为 `trial_created`；Standard 获批并配置后使用 `publish`。API 写入后回读 Pin 和目标画板。 |
 
-```
-wechat-article/
-├── inputs/                  # 你提供的素材
-│   ├── jobs.yaml            # 任务清单（每项 = 一篇文章）
-│   ├── style_templates/     # 风格模板 YAML（长度/章节/调性约束）
-│   ├── products/            # 产品信息 YAML（用作软广素材）
-│   ├── pdfs/                # 核心素材 PDF
-│   └── image_pools/         # 候选图库（Phase 1）
-├── prompts/                 # LLM system prompts
-├── core/                    # ArticleAnalyzer
-├── db/                      # SQLite/MySQL ORM（4 张表）
-├── utils/                   # PDF / WeChat / 模板加载等
-├── outputs/jobs/{job_id}/   # 落盘：article.md / .html / meta.json
-├── runtime/                 # SQLite + access_token 缓存
-├── batch_processor.py       # 主入口
-└── scripts/                 # 辅助脚本（后续阶段补）
-```
+微博和知乎均使用 `publish` 动作，支持 `source_url` 或 `source_url_from`。提交后状态为 `awaiting_action`，用同一条 `publisher handoff` 命令导出 HTML。运营核对公司账号、稿件和适用的 AI 内容标识，发表后打开原生链接核对正文，再用 `receipt` 登记 `url` 和 `verified_by`。同一篇内容的修订稿指向已登记的原帖。两个渠道的 `mode: assisted` 表示可准备交稿，平台账号写权限需另外核验。
 
-## Phase 0 上手（5 分钟）
+正文可交 Markdown 或 HTML，指定 format。CLI 可读每个 variant 的 body_file，正文图片相对正文文件目录，cover_file 相对清单目录；也可使用 HTTPS 图片。客户端上传后转成不可变的 asset_id。直接调用 API 时用 POST /v1/assets 上传原始图片字节或提交包含 url 的 JSON，然后用返回的 asset_id 作为正文 img 的 src 或 Markdown 图片地址。预览中的素材路径从同一服务携带 token 获取。
 
-```bash
-# 1. 进项目
-cd D:/dev-project/wechat-article
+公众号阅读原文可省略、直接指定 source_url，或通过 source_url_from 引用同一请求的 Blog 公开目标。通知按需设置 notify 为 ["feishu"]。失败可按目标重试，结果不明时先在渠道后台核对。若已核实上次写入没有发生，receipt 可登记 outcome 为 not_written、verified_by 和 evidence，再显式重试。CLI 的 --wait 仅等待给定秒数，结束后以 targets 中的逐项状态为准。
 
-# 2. 装依赖
-python -m venv .venv
-.venv/Scripts/activate         # Windows
-# source .venv/bin/activate    # macOS/Linux
-pip install -r requirements.txt
+业务线有固定署名或页尾时，服务可通过 PUBLISHER_PROFILES 指向 JSON 配置，例如 `{"immune-default":{"channel":"wechat","account":"immune","author":"免疫客","footer_html":"<p>免疫客编辑部</p>"}}`。目标显式指定 profile 后才会应用。页尾中的图片同样引用已上传的 asset_id；排版和署名随该次提交冻结。
 
-# 3. 配环境
-cp .env.example .env
-# 编辑 .env，填好：
-#   DEEPSEEK_API_KEY
-#   WECHAT_APP_ID / WECHAT_APP_SECRET
-#   DEFAULT_THUMB_MEDIA_ID    ← Phase 0 需要：先去公众号后台手动传一张永久图素材，把它的 media_id 填这里
+## 部署与迁移
 
-# 4. 准备示例输入
-cp inputs/jobs.example.yaml inputs/jobs.yaml
-cp inputs/style_templates/academic_review.example.yaml inputs/style_templates/academic_review.yaml
-cp inputs/products/sample_product.example.yaml inputs/products/sample_product.yaml
-# 把一个 PDF 放进 inputs/pdfs/sample.pdf
+[生产部署与无外发验收记录](docs/deployments/2026-11-23-publisher.md)
 
-# 5. 试跑（不真发，只生成产物）
-python batch_processor.py --dry-run
+新服务拥有独立的数据目录、环境配置和 worker。安装服务器版本并从工作目录启动 API 与 worker。
 
-# 6. 真发到公众号草稿箱
-python batch_processor.py
-```
+~~~bash
+python3.11 -m venv /opt/gm-publisher/venv
+/opt/gm-publisher/venv/bin/python -m pip install '.[server]'
+~~~
 
-跑完后产物在 `outputs/jobs/{job_id}/`：
-- `article.md` —— LLM 输出的 markdown
-- `article.html` —— 转成公众号 HTML
-- `meta.json` —— 标题/摘要/token 等元数据
+在 Linux 创建 gm-publisher 服务账号，将 [环境样例](deploy/publisher/env.example) 填入 /etc/gm-publisher.env（仅服务管理者可读）。安装并启动 [API 单元](deploy/publisher/gm-publisher-api.service) 和 [worker 单元](deploy/publisher/gm-publisher-worker.service)。API 监听本机 8012，用已配置 DNS 的域名和 HTTPS 反向代理对外提供服务。[Caddy 配置样例](deploy/publisher/Caddyfile.example)
 
-公众号草稿在 mp.weixin.qq.com → 内容与互动 → 草稿箱 看。
+生产部署使用独立域名 publisher.lab.genemedi.cn。公网 Nginx 终止 TLS，只代理健康检查和 v1 API。API 与 worker 位于现有文章主机，独立使用 /var/lib/gm-publisher，微信账号沿用旧服务的固定出口和 token 缓存。当前部署通过 systemd drop-in 使用文章服务账号 gmapp。公网网关与应用主机之间使用仅监听回环地址的专用转发；更新后可先从网关回环地址核验健康，再平滑 reload Nginx。[公网入口配置](deploy/publisher/public-nginx.conf) · [连接服务](deploy/publisher/gm-publisher-ingress.service)
 
-## Phase 0 的边界
+已配置本机客户端的 agent 可执行以下无发文检查。
 
-✅ **包含**：单 PDF 单稿生成、PDF 文本抽取、模板/产品 YAML 加载、markdown → 公众号 HTML 转换、access_token 缓存、草稿创建/更新（同一 media_id 走 update 不新建）。
+~~~bash
+source ~/.config/genemedi-publisher/client.env
+publisher channels --json
+~~~
 
-❌ **不包含**：
-- 图片管线（AI 在文中标 `[图片:xxx]` 占位符会原样留在 HTML，**Phase 1 才接管**）
-- 调性自审 / 硬广词扫描（Phase 2）
-- 3 路并行 / reviewer / merger（Phase 3）
-- Web dashboard（Phase 4）
+本机调试可在两个终端设置相同的 PUBLISHER_TOKEN、PUBLISHER_DATA_DIR，然后分别运行以下命令。服务从进程环境读取配置。/healthz 用于探活，/v1/channels 报告账号配置；真实写权限在渠道联调时验收。
 
-## 常见问题
+~~~bash
+gunicorn --bind 127.0.0.1:8012 'publisher.api:create_app()'
+publisher-worker
+~~~
 
-### 本地测试
+将 [仓库 skill](skills/genemedi-publisher/SKILL.md) 所在目录放入调用方的 skills 目录。安装包也附带同一份 skill，位于 Python 环境的 share/genemedi-publisher/skills 下。Python 客户端和 API 使用同一个 token，平台密钥配置在服务器。正文图发布到 OSS/CDN，公众号素材按账号隔离缓存。
 
-使用 Python 3.11；前端队列状态回归测试还需要 Node.js 18 或更新版本。
+### 切换旧任务
 
-```bash
-uv venv --python 3.11 .venv
-uv pip install --python .venv/bin/python -r requirements.txt pytest
-.venv/bin/python -m pytest tests/ -q
-```
+1. 将新内容生产者切到发布器。盘点旧发布记录、定时任务、结果待核与暂缓任务。双系统并存时为每个历史内容及公众号账号指定唯一写入方；保留旧微信固定出口和相应账号的持久 token 缓存。
+   从 SQLite 备份生成逐项盘点清单可运行 `python scripts/inventory_legacy_publications.py --main-db MAIN_BACKUP --editorial-db EDITORIAL_BACKUP > inventory.json`。编辑库缺失时省略第二个参数，报告会标明未盘点。
+2. 准备切换时，在旧服务环境配置 LEGACY_PDF_INTAKE=paused 并重载，两个 Web 上传入口随即暂停接收新 PDF。原定时和在途任务继续由原 worker 完成。同步停止旧上游投递或外部批处理计划。
+3. 记录实际运行的 Git 版本和依赖；备份旧主库、编辑库和共享数据。SQLite 使用 backup API 或 sqlite3 的 .backup 建立包含 WAL 已提交内容的一致快照，其他数据库使用对应引擎备份。完整保留 shared/runtime、inputs、outputs、历史外链引用的 OSS/PDF 与本地未入 Git 的 LinkedIn 刊稿和回执。验收恢复后再停旧 worker。新服务数据库和 assets 目录也应独立备份。
+4. 旧内容 ID 与 Drupal UUID、微信 media_id、LinkedIn URL 仍归原记录管理。首版的新投递使用新内容身份；历史稿要转交新系统更新时，须先核对并迁移对象映射。回退先停新写入，核对已产生的远端回执，再切换唯一写入方。
 
-重复上传已生成的 PDF 会进入“待重新处理”，不再同时列为已完成。
-“取消重新处理”只移除待处理标记，保留 PDF 和已有文章。
-“公众号实际草稿”使用对应账号读取微信草稿箱，包含配图和产品模块；
-接口失败或草稿不存在时显示明确提示，基准正文仍可独立预览。
-
-**Q：access_token 怎么管理？**
-A：客户端会拿一次 token 缓存到 `runtime/wechat_token.json`，2 小时内复用。多个进程共享同一文件，避免互相覆盖。
-
-**Q：草稿重发会创建新的还是更新？**
-A：DB 里 `article_drafts.wechat_media_id` 非空时走 `draft/update`（更新现有草稿，**位置不变**）；空时走 `draft/add`（新建）。这跟 target-running 的 Drupal PATCH 是同一思路。
-
-### 原文 PDF 与“阅读原文”
-
-成功创建或更新公众号草稿后，默认进入异步多语言节点：依次自动翻译并公开发布
-英文、日文、韩文、俄文 Blog。草稿上传不等待这个节点，也不会自动群发公众号。
-后台队列存入 `auto_blog_tasks`，服务重启会恢复已入队但未完成的任务；不回扫历史草稿。
-已有翻译会复用，已发布版本不会重复发布；每个语言独立失败，仍保留图片和质量校验。
-看板显示排队/翻译/发布状态，失败可用原有翻译和发布按钮重试。
-`AUTO_BLOG_ENABLED=false` 可暂停自动处理；`AUTO_BLOG_EXCLUDED_JOBS` 为暂缓名单，
-默认保留 `免疫客文章-4-3`、`免疫客文章-4-4`。人工发布入口不受自动暂缓名单影响。
-
-自动节点还会为每篇文章、每位收件人建立一条飞书通知：中文及四个外语版本均确认发布后，
-机器人私信张晓妍“Blog 已发布”，标明所属业务线（AAV / SOLIDEX），附上这篇文章的五个实际发布链接。
-配置 `FEISHU_APP_ID`、`FEISHU_APP_SECRET` 及已确认的
-`FEISHU_BLOG_RECIPIENT_OPEN_ID`（推荐使用已验证的同一应用 open_id）。
-也可配置 `FEISHU_BLOG_RECIPIENT_EMAIL`，但必须是飞书通讯录 `email`，
-不能把 `enterprise_email` 当作已匹配的收件人；姓名不会自动解析。
-`FEISHU_BLOG_COPY_RECIPIENT_EMAIL`（或 `_OPEN_ID`）可增加本人作为收件人，
-每人分别私信、独立保存回执和重试；一人失败不会重发另一人已收到的消息。
-本人专属项未填时可直接复用同一飞书应用的 `FEISHU_RECIPIENT_EDM_OPS_OPEN_ID`，
-即现有通知服务的默认个人收件人 `edm.ops`。
-`blog_notifications` 保存通知状态及飞书消息回执，重复提交草稿不重复通知，
-通知失败不回滚 Blog。临时故障最多自动重试五次，使用固定 UUID；中断恢复若已超过
-55 分钟安全去重窗口，会标记结果待确认而非盲目重发。配置/权限错误修正后可在看板
-点击“重试通知”；结果待确认的消息先人工核对，不提供盲目重发入口。
-
-线上 `gm-blog.service` 保留原有私有 `EnvironmentFile`。若部署账号不能编辑它，
-可将飞书补充配置放在独立的受限文件，发布目录 `.env` 链接到该文件；
-`python-dotenv` 只补充未设置的环境变量，不覆盖服务已有配置。凭据不入 Git。
-
-中文 Blog 发布前会默认发布任务对应的原文 PDF，并把已通过公网校验的 HTTPS 地址写入
-CMS `field_source_pdf_url`。图片与 PDF 默认上传 OSS，通过独立资源域名分发，避免持续占用
-官网源站磁盘与下载带宽。统一配置 `ARTICLE_ASSET_STORAGE=oss` 和
-`ARTICLE_ASSET_PUBLIC_BASE_URL=https://img.genemedi.cn`；统一配置优先于历史的
-`BLOG_IMAGE_STORAGE`、`SOURCE_PDF_STORAGE` 和各自公开地址，方便一起切换及回退。
-公众号草稿的 `content_source_url` 指向
-已验证公开的 `https://genemedi.cn/blog/{slug}`，不再直接指向 PDF。PDF、CMS 或公开
-Blog 任一质量门失败，都会在公众号草稿发生任何创建或覆盖前终止投放。
-
-资源域名必须先完成 CDN HTTPS、私有 OSS 回源以及图片/PDF 完整内容校验，再启用统一
-配置。OSS/CDN 失败会阻止发布，不会自动把文件转存官网。图片和 PDF 使用内容哈希命名，
-设置一年不可变缓存；PDF 回读校验完整 SHA-256 和大小，图片保持已批准的内容与尺寸校验。
-已有任务缓存的官网 PDF 地址在启用新资源域名后不会继续复用，下一次发布会上传并保存新地址。
-紧急回退需显式设置 `ARTICLE_ASSET_STORAGE=ssh`，并将
-`SOURCE_PDF_PUBLIC_BASE_URL` 改回 `https://www.genemedi.net/uploads/papers`；不自动删除历史文件。
-
-历史资源迁移使用 `scripts/migrate_article_assets.py` 的 `plan → upload → apply` 三阶段。
-`plan` 保存全部待修改 CMS 原值、逐文件 SHA-256 和精确 URL 映射；只改正文中的资源地址、
-封面地址和 PDF 地址，不重新生成文章，也不改变发布状态。后两阶段必须传入
-`--confirm-plan-sha256`，且 `apply` 必须具有全部 OSS/CDN 文件的完整回读回执。
-已存在但内容不同的 OSS 对象、源文件变化和并发 CMS 编辑都会阻止覆盖。
-每条 CMS 更新保存独立写前记录并回读；`rollback` 只恢复仍与迁移后值一致的字段，保留
-人工后续修改。CMS 分页中出现的同主机 HTTP 链接会升级为 HTTPS，再携带认证访问。
-
-投放时还会把 `assets/source-pdf-guide-v1.png` 上传为公众号图片，
-并作为最后一个正文模块追加在产品模块之后，提示读者点击文末“阅读原文”获取原 PDF。
-上传地址按公众号账号和图片 SHA-256 缓存在 `runtime/wechat_template_asset_urls.json`，
-同一版本不会在批量任务中重复上传；引导图失败同样会在草稿写入前终止投放。
-
-公众号渲染与 Blog 共用图片标记规范化，兼容误写成 Markdown 链接的占位符。
-历史草稿需明确调用 `POST /api/wechat/repair-images`（`job_id`）补图；只替换与源稿
-唯一对应的图片段落，保留现有正文及字段，先备份再更新并回读，不重建草稿或触发 Blog 发布。
-`POST /api/wechat/repair-formatting`（`job_id`）可补回现有草稿缺失的正文/小标题样式，
-不在正文重复大标题。两种修复均校验微信回读后的文字、图片、关键排版样式与草稿字段；
-校验失败保留备份并停止，不盲目重试。草稿更新会规范化微信编辑器回传的 CSS 属性，避免实体编码的字体引号影响样式。
-
-**Q：thumb_media_id 必须自己手动准备一个？**
-A：Phase 0 是。Phase 1 加图片管线后会自动从 image_pool 选一张当封面，自动上传。
-
-## 与 target-running 的关系
-
-`target-running` 是医药靶点 → 网站文章的生成系统，**直接复用**的模块：
-`utils/logger.py`、`utils/runtime_paths.py`、`utils/stage_runner.py`、`utils/moonshot_billing.py`、`utils/account_providers.py`、`config.py`。
-
-**结构借鉴**（Phase 3 之后会移植代码）：3 路并行调度、reviewer/healer/merger 链路、markdown_health_score 安全网、cascade_reset_for_regen、draft PATCH 思路。
-
-不复用：`drupal_client` / `feishu_bitable` / `link_resolver` / `verifier.py` 的 UniProt 部分 / 所有 target / 靶点命名。
+[完整重构设计](docs/superpowers/specs/2026-11-23-multichannel-publisher-design.md)

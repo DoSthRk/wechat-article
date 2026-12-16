@@ -86,7 +86,7 @@ PDF(每条线不同;现人工上传 → 未来可能网页源自动抓取)
    ├─ 公众号 · AAV 账户        ┐ 两套 app_id/secret
    ├─ 公众号 · 免疫客账户       ┘ → token 缓存必须按账户隔离(见 7.1)
    ├─ genemedi blog({lang},待网站 post 接口)
-   └─ LinkedIn(待调研)
+   └─ LinkedIn · Genemedi Biotech 公司主页原生文章（见第 5 节）
 
   全程状态写 DB：lines → articles(基准正文) → distributions(平台×[lang])
 ```
@@ -132,7 +132,7 @@ PDF(每条线不同;现人工上传 → 未来可能网页源自动抓取)
 
 - genemedi 的 `{lang}` 多语言**不在生成里管**，而是**生成之后的独立 AI 翻译阶段**。
 - 直接移植 target-running 那套 AI 翻译（已验证能完美适配）。
-- 只有 genemedi 多语言落地时才触发；公众号/领英用基准语言。
+- 公众号用基准语言。Blog → LinkedIn 使用已公开的官网英文 Blog 原稿。
 
 ## 5. 投放层（3 平台）
 
@@ -140,7 +140,13 @@ PDF(每条线不同;现人工上传 → 未来可能网页源自动抓取)
 |---|---|---|
 | 公众号 ×2 | AAV 账户 + 免疫客账户（**两套 app_id/secret**） | Phase 0 已有单账户客户端，需扩多账户 |
 | genemedi blog | `{lang}.genemedi.com`，走后台 post 脚本接口 | **等网站人员提供接口** |
-| LinkedIn（领英） | — | **暂未调研** |
+| Blog → LinkedIn | 以 **Genemedi Biotech** 公司主页身份发布原生长文，读者可在 LinkedIn 阅读正文；发布后从主页 **Posts → Articles** 核验 | 审阅标题、完整正文、官网原文链接及发布位置；确认后通过主页文章编辑器发布 |
+
+本渠道默认将每篇 Blog 作为公司现有 Newsletter [GeneMedi articles & case study](https://www.linkedin.com/newsletters/genemedi-articles-case-study-7234505664935444480) 的一期发布。预览时列明栏目，逐篇确认稿件后在公司主页文章编辑器选中该 Newsletter 发布。发布后核验该期出现在 Newsletter 中，并记录 LinkedIn 原生文章地址和官网原文地址。
+
+公司已确认，已发布的官网 Blog 及其配图获准多渠道发布。Newsletter 默认沿用官网英文版的原标题、正文、章节顺序、原文链接及配图与图注（保留图号和对应位置）。只调整 LinkedIn 编辑器所需的排版。审稿时将预览与官网原文逐项对照；改标题、删节、换图等内容差异须在预览中列明并经确认。已发布的一期需修订时，在原文章上更新。
+
+目前已验证的 [Posts API](https://learn.microsoft.com/en-us/linkedin/marketing/community-management/shares/posts-api) 可创建外链卡片，尚未验证本 App 有写入原生长文正文的接口。短帖、外链卡片或 PDF 上传成功都不能作为本渠道的发布回执。[公司主页文章编辑器说明](https://www.linkedin.com/help/linkedin/answer/a569569)
 
 ### 5.1 产品模块（内容/投放唯一的"跨界"接缝）
 

@@ -1,0 +1,30 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "genemedi-publisher"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["Markdown==3.10.2"]
+description = "GeneMedi multi-channel publishing client and service"
+
+[project.optional-dependencies]
+server = ["Flask==3.1.3", "gunicorn==26.0.0", "Pillow==12.2.0", "oss2==2.19.1"]
+
+[project.scripts]
+publisher = "publisher.cli:main"
+publisher-worker = "publisher.worker:main"
+
+# Only ship modules used by the publisher and its shared channel clients.
+[tool.hatch.build]
+include = [
+  "publisher/**/*.py", "publisher/openapi.json", "config.py",
+  "genemedi_blog/genemedi_blog.py", "utils/__init__.py", "utils/blog_assets.py",
+  "utils/blog_urls.py", "utils/feishu_messages.py", "utils/image_placeholders.py",
+  "utils/logger.py", "utils/wechat_client.py", "utils/wechat_html.py",
+  "utils/wechat_receipts.py", "skills/genemedi-publisher/SKILL.md",
+]
+
+[tool.hatch.build.targets.wheel.shared-data]
+"skills/genemedi-publisher/SKILL.md" = "share/genemedi-publisher/skills/genemedi-publisher/SKILL.md"

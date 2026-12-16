@@ -1,0 +1,91 @@
+{
+  "openapi": "3.1.0",
+  "info": {"title": "GeneMedi Publisher", "version": "1.0.0"},
+  "security": [{"bearer": []}],
+  "paths": {
+    "/healthz": {"get": {"operationId": "health", "security": [], "responses": {"200": {"description": "Service ready"}}}},
+    "/v1/channels": {"get": {"operationId": "channels", "responses": {"200": {"description": "Account aliases, configuration and supported actions"}}}},
+    "/v1/assets": {"post": {"operationId": "uploadAsset", "requestBody": {"required": true, "content": {
+      "application/octet-stream": {"schema": {"type": "string", "format": "binary"}},
+      "application/json": {"schema": {"type": "object", "required": ["url"], "properties": {"url": {"type": "string", "format": "uri"}}}}
+    }}, "responses": {"201": {"description": "Frozen image", "content": {"application/json": {"schema": {
+      "type": "object", "properties": {"asset_id": {"$ref": "#/components/schemas/Asset"}, "path": {"type": "string"}}
+    }}}}}}},
+    "/v1/assets/{key}": {"parameters": [{"name": "key", "in": "path", "required": true, "schema": {"$ref": "#/components/schemas/Asset"}}],
+      "get": {"operationId": "readAsset", "responses": {"200": {"description": "Original image bytes"}}}},
+    "/v1/preview": {"post": {"operationId": "preview", "requestBody": {"$ref": "#/components/requestBodies/Manifest"},
+      "responses": {"200": {"description": "Rendered channel copy, cover and source dependencies"}, "422": {"$ref": "#/components/responses/Error"}}}},
+    "/v1/publications": {"post": {"operationId": "submit", "parameters": [
+      {"name": "Idempotency-Key", "in": "header", "required": true, "schema": {"type": "string", "maxLength": 255}}
+    ], "requestBody": {"$ref": "#/components/requestBodies/Manifest"}, "responses": {
+      "202": {"description": "Accepted or replayed request", "content": {"application/json": {"schema": {"type": "object",
+        "properties": {"publication_id": {"type": "string"}, "status_url": {"type": "string"}}}}}},
+      "409": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}
+    }}},
+    "/v1/publications/{id}": {"parameters": [{"$ref": "#/components/parameters/Id"}], "get": {"operationId": "status",
+      "responses": {"200": {"$ref": "#/components/responses/Status"}, "404": {"$ref": "#/components/responses/Error"}}}},
+    "/v1/publications/{id}/targets/{target}/retry": {"parameters": [{"$ref": "#/components/parameters/Id"}, {"$ref": "#/components/parameters/Target"}],
+      "post": {"operationId": "retryTarget", "responses": {"200": {"$ref": "#/components/responses/Status"}, "409": {"$ref": "#/components/responses/Error"}}}},
+    "/v1/publications/{id}/targets/{target}/receipt": {"parameters": [{"$ref": "#/components/parameters/Id"}, {"$ref": "#/components/parameters/Target"}],
+      "post": {"operationId": "recordReceipt", "requestBody": {"required": true, "content": {"application/json": {"schema": {
+        "type": "object", "required": ["verified_by"], "properties": {
+          "outcome": {"const": "not_written"}, "evidence": {"type": "string"}, "verified_by": {"type": "string"}, "url": {"type": "string", "format": "uri"}, "newsletter": {"const": "GeneMedi articles & case study"},
+          "uuid": {"type": "string", "format": "uuid"}, "media_id": {"type": "string"}, "publish_id": {"type": "string"}, "account_id": {"type": "string", "description": "Verified Xiaohongshu creator account for note receipts"}},
+        "oneOf": [{"required": ["url"], "description": "Verified native publication permalink. LinkedIn also requires newsletter."}, {"required": ["uuid"]}, {"required": ["media_id"]}, {"required": ["publish_id"]}, {"required": ["outcome","evidence"]}]
+      }}}}, "responses": {"200": {"$ref": "#/components/responses/Status"}, "409": {"$ref": "#/components/responses/Error"}}}},
+    "/v1/publications/{id}/notifications/retry": {"parameters": [{"$ref": "#/components/parameters/Id"}],
+      "post": {"operationId": "retryNotifications", "responses": {"200": {"$ref": "#/components/responses/Status"}}}},
+    "/v1/notifications/digest": {"post": {"operationId": "sendDigestCard", "requestBody": {"required": true, "content": {"application/json": {"schema": {
+      "type": "object", "required": ["publication_ids"], "additionalProperties": false, "properties": {
+        "publication_ids": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"type": "string"}},
+        "title": {"type": "string", "maxLength": 120},
+        "routes": {"type": "array", "minItems": 1, "items": {"type": "string"}}
+      }
+    }}}}, "responses": {"200": {"description": "Feishu digest card delivery results"}, "404": {"$ref": "#/components/responses/Error"}, "422": {"$ref": "#/components/responses/Error"}}}}
+  },
+  "components": {
+    "securitySchemes": {"bearer": {"type": "http", "scheme": "bearer"}},
+    "parameters": {
+      "Id": {"name": "id", "in": "path", "required": true, "schema": {"type": "string"}},
+      "Target": {"name": "target", "in": "path", "required": true, "schema": {"type": "string"}}
+    },
+    "schemas": {
+      "Asset": {"type": "string", "pattern": "^asset_[0-9a-f]{64}$"},
+      "Variant": {"type": "object", "additionalProperties": false, "required": ["title", "body"], "properties": {
+        "title": {"type": "string"}, "body": {"type": "string", "description": "Use uploaded asset IDs as inline image sources."},
+        "format": {"enum": ["markdown", "html"], "default": "markdown"}, "lang": {"type": "string"},
+        "cover_asset_id": {"$ref": "#/components/schemas/Asset"}, "author": {"type": "string"}, "digest": {"type": "string"},
+        "source_pdf_url": {"type": "string", "format": "uri"}, "product_series": {"type": "string"},
+        "target_id": {"type": "string"}, "slug": {"type": "string"},
+        "tags": {"type": "array", "minItems": 1, "maxItems": 5, "items": {"type": "string", "maxLength": 50}}
+      }},
+      "Target": {"type": "object", "additionalProperties": false, "required": ["id", "channel", "action"], "allOf": [
+        {"anyOf": [{"required":["account"]},{"required":["profile"]}]},
+        {"oneOf": [{"required":["variant"]},{"required":["articles"]}]}
+      ],
+        "properties": {"id": {"type": "string", "pattern": "^[A-Za-z0-9_-]{1,100}$"}, "channel": {"enum": ["blog", "wechat", "linkedin", "linkedin_post", "weibo", "zhihu", "qiita", "pinterest", "facebook", "tumblr", "xiaohongshu"]},
+          "board": {"type": "string", "description": "Destination board name for Pinterest assisted publishing"},
+          "profile": {"type": "string"}, "account": {"type": "string"}, "action": {"enum": ["draft", "publish", "mass", "trial"]}, "variant": {"type": "string"},
+          "articles": {"type": "array", "minItems": 1, "maxItems": 8, "description": "Ordered 1-8 articles for a WeChat multi-article draft/publish/mass bundle (index 0 is headline)",
+            "items": {"type": "object", "additionalProperties": false, "required": ["variant"], "properties": {
+              "variant": {"type": "string"}, "source_url": {"type": "string", "format": "uri"},
+              "source_url_from": {"type": "string", "description": "ID of a Blog publish target in this request"}
+            }}},
+          "source_url": {"type": "string", "format": "uri"}, "source_url_from": {"type": "string", "description": "ID of a Blog publish target in this request"}}},
+      "Manifest": {"type": "object", "additionalProperties": false, "required": ["content_id", "revision", "variants", "targets"], "properties": {
+        "content_id": {"type": "string"}, "revision": {"type": "string"}, "variants": {"type": "object", "additionalProperties": {"$ref": "#/components/schemas/Variant"}},
+        "targets": {"type": "array", "minItems": 1, "maxItems": 64, "items": {"$ref": "#/components/schemas/Target"}},
+        "notify": {"type": "array", "maxItems": 1, "items": {"const": "feishu"}}
+      }}
+    },
+    "requestBodies": {"Manifest": {"required": true, "content": {"application/json": {"schema": {"$ref": "#/components/schemas/Manifest"}}}}},
+    "responses": {
+      "Error": {"description": "Request error", "content": {"application/json": {"schema": {"type": "object", "properties": {"error": {"type": "string"}}}}}},
+      "Status": {"description": "Durable publication and per-channel receipts", "content": {"application/json": {"schema": {"type": "object",
+        "properties": {"publication_id": {"type": "string"}, "targets": {"type": "array", "items": {"type": "object", "properties": {
+          "id": {"type": "string"}, "state": {"enum": ["queued","running","blocked","drafted","processing","published","trial_created","uncertain","failed","superseded","awaiting_action"]},
+          "retryable": {"type": "boolean"}, "next_action": {"type": ["string","null"]}, "receipt": {"type": "object"}, "error": {"type": ["string","null"]}
+        }}}, "notifications": {"type": "array", "items": {"type": "object"}}}}}}}
+    }
+  }
+}

@@ -46,7 +46,7 @@ class AssetStorageConfigTests(unittest.TestCase):
             path = Path(directory) / "figure.jpg"
             path.write_bytes(b"approved-image-bytes")
             digest = hashlib.sha256(path.read_bytes()).hexdigest()
-            with patch("utils.blog_pipeline.verify_public_image", side_effect=lambda url, **kw: url) as verify:
+            with patch("utils.blog_assets.verify_public_image", side_effect=lambda url, **kw: url) as verify:
                 result = OssImageStore(bucket, "article-assets/blog", "https://img.genemedi.cn").upload(str(path))
             headers = bucket.put_object_from_file.call_args.kwargs["headers"]
             self.assertEqual(headers["x-oss-meta-sha256"], digest)
